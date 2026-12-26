@@ -1,86 +1,94 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
-import { ContactShadows, Environment, Lightformer, useGLTF } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { Environment, Lightformer, useGLTF } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
-import { MeshStandardMaterial, Object3D, type SpotLight } from "three";
-import { MATERIAL, MODEL_URL, findMaterial, findMissingParts } from "@/lib/model";
+import {
+  CanvasTexture,
+  type Mesh,
+  type MeshBasicMaterial,
+  type MeshStandardMaterial,
+  Object3D,
+  type SpotLight,
+  type Vector3,
+} from "three";
+import { type CarRig, getCarRig } from "@/lib/carRig";
+import { MODEL_URL, findMissingParts } from "@/lib/model";
 import { useViewerStore } from "@/store/useViewerStore";
+import { CameraRig } from "./CameraRig";
 
 gsap.registerPlugin(useGSAP);
 
-const HEAD_LAMP_INTENSITY = 5;
-const TAIL_LAMP_INTENSITY = 3;
-const BEAM_INTENSITY = 14;
+const BEAM_INTENSITY = 3;
+const FLOOR_RADIUS = 11;
 
-export function CarStage() {
+type Props = {
+  container: React.RefObject<HTMLElement | null>;
+  onReady: (rig: CarRig) => void;
+};
+
+export function CarStage({ container, onReady }: Props) {
   const { scene: car } = useGLTF(MODEL_URL, false);
+  const rig = useMemo(() => getCarRig(car), [car]);
   const getThree = useThree((state) => state.get);
-  const beamLeft = useRef<SpotLight>(null);
-  const beamRight = useRef<SpotLight>(null);
-  const openingRun = useViewerStore((state) => state.openingRun);
+  const lightingRun = useViewerStore((state) => state.lightingRun);
 
+  useEffect(() => {
+    const missing = findMissingParts(car);
+    if (missing.length > 0) {
+      console.warn(`[모델링 규칙] 분리되지 않았거나 이름이 다른 부품: ${missing.join(", ")}`);
+    }
+    useViewerStore.getState().setModel(rig.model);
+    onReady(rig);
+  }, [car, onReady, rig]);
+
+  // 화면 상태가 바뀌면 다시 그립니다.
+  useEffect(() => useViewerStore.subscribe(() => getThree().invalidate()), [getThree]);
+
+  // 처음에 단면선이 서서히 나타납니다.
   useGSAP(
     () => {
-      const { setPhase } = useViewerStore.getState();
-      const headLamp = findMaterial(car, MATERIAL.headLamp);
-      const tailLamp = findMaterial(car, MATERIAL.tailLamp);
-      const missing = findMissingParts(car);
-      if (missing.length > 0) {
-        console.warn(`[모델링 규칙] 분리되지 않았거나 이름이 다른 부품: ${missing.join(", ")}`);
-      }
-
-      const light = { head: 0, tail: 0, studio: 0 };
-      const apply = () => {
-        const { scene, invalidate } = getThree();
-        scene.environmentIntensity = light.studio;
-        if (headLamp instanceof MeshStandardMaterial) {
-          headLamp.emissiveIntensity = light.head * HEAD_LAMP_INTENSITY;
-        }
-        if (tailLamp instanceof MeshStandardMaterial) {
-          tailLamp.emissiveIntensity = light.tail * TAIL_LAMP_INTENSITY;
-        }
-        for (const beam of [beamLeft.current, beamRight.current]) {
-          if (beam) beam.intensity = light.head * BEAM_INTENSITY;
-        }
-        invalidate();
-      };
-
-      apply();
-      setPhase("opening");
-      const timeline = gsap
-        .timeline({ onUpdate: apply, onComplete: () => setPhase("ready") })
-        // 암전
-        .to({}, { duration: 0.8 })
-        // 램프가 한 번 깜빡인 뒤 켜짐
-        .to(light, { head: 0.45, duration: 0.08, ease: "none" })
-        .to(light, { head: 0.05, duration: 0.14, ease: "none" })
-        .to(light, { head: 1, duration: 0.7, ease: "power2.out" })
-        .to(light, { tail: 1, duration: 0.7, ease: "power2.out" }, "<")
-        // 차체가 드러남
-        .to(light, { studio: 1, duration: 2.2, ease: "power2.inOut" }, "-=0.1");
-
-      // 기기의 '동작 줄이기'를 켠 방문자에게는 켜진 상태를 바로 보여 줍니다.
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        timeline.progress(1);
-      }
+      gsap.to(rig.intro, {
+        value: 1,
+        duration: prefersReducedMotion() ? 0 : 1.6,
+        ease: "power2.out",
+        onUpdate: () => getThree().invalidate(),
+      });
     },
-    { dependencies: [car, openingRun, getThree] },
+    { dependencies: [rig, getThree] },
   );
+
+  // 점등 다시 보기: 암전 → 램프가 한 번 깜빡인 뒤 켜짐 → 차체가 드러남
+  useGSAP(
+    () => {
+      if (lightingRun === 0 || prefersReducedMotion()) return;
+      const light = rig.replay;
+      gsap
+        .timeline({ onUpdate: () => getThree().invalidate() })
+        .set(light, { lamps: 0, studio: 0 })
+        .to({}, { duration: 0.8 })
+        .to(light, { lamps: 0.45, duration: 0.08, ease: "none" })
+        .to(light, { lamps: 0.05, duration: 0.14, ease: "none" })
+        .to(light, { lamps: 1, duration: 0.7, ease: "power2.out" })
+        .to(light, { studio: 1, duration: 2.2, ease: "power2.inOut" }, "-=0.1");
+    },
+    { dependencies: [lightingRun, rig, getThree], revertOnUpdate: true },
+  );
+
+  useFrame(({ scene }) => {
+    scene.environmentIntensity = rig.studioLevel;
+  });
 
   return (
     <>
+      <CameraRig rig={rig} container={container} />
       <primitive object={car} />
-      <HeadBeam ref={beamLeft} x={0.6} />
-      <HeadBeam ref={beamRight} x={-0.6} />
-
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
-        <circleGeometry args={[40, 64]} />
-        <meshStandardMaterial color="#08090b" roughness={0.65} metalness={0} />
-      </mesh>
-      <ContactShadows frames={1} scale={[4, 7]} far={1} blur={2} opacity={0.8} resolution={512} />
+      {rig.beams.map((position, index) => (
+        <HeadBeam key={index} rig={rig} position={position} />
+      ))}
+      <Ground rig={rig} />
 
       {/* 외부 HDR 파일 없이 조명판만으로 만든 스튜디오 */}
       <Environment frames={1} resolution={256}>
@@ -124,23 +132,108 @@ export function CarStage() {
   );
 }
 
-/** 헤드램프가 바닥을 비추는 빛 */
-function HeadBeam({ ref, x }: { ref: React.Ref<SpotLight>; x: number }) {
-  const [target] = useState(() => new Object3D());
+/** 바닥과 차 아래 그림자. 부품이 떨어져 있는 동안에는 보이지 않습니다. */
+function Ground({ rig }: { rig: CarRig }) {
+  const floor = useRef<Mesh>(null);
+  const shadow = useRef<Mesh>(null);
+  const [texture] = useState(makeShadow);
+  const [fade] = useState(makeFloorFade);
+  const width = rig.bounds.max.x - rig.bounds.min.x;
+  const length = rig.bounds.max.z - rig.bounds.min.z;
+
+  useFrame(() => {
+    if (!floor.current || !shadow.current) return;
+    floor.current.visible = shadow.current.visible = rig.ground > 0;
+    (floor.current.material as MeshStandardMaterial).opacity = rig.ground;
+    (shadow.current.material as MeshBasicMaterial).opacity = rig.ground * 0.9;
+  });
+
   return (
     <>
-      <primitive object={target} position={[x * 1.6, -0.5, 9]} />
+      <mesh ref={floor} rotation-x={-Math.PI / 2} position-y={-0.004} renderOrder={-2}>
+        <circleGeometry args={[FLOOR_RADIUS, 64]} />
+        <meshStandardMaterial
+          color="#08090b"
+          roughness={0.65}
+          metalness={0}
+          alphaMap={fade}
+          transparent
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh
+        ref={shadow}
+        rotation-x={-Math.PI / 2}
+        position-y={-0.002}
+        scale={[width * 1.35, length * 1.2, 1]}
+        renderOrder={-1}
+      >
+        <planeGeometry />
+        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+    </>
+  );
+}
+
+/** 바닥이 멀어질수록 배경에 묻히게 합니다. */
+function makeFloorFade() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  const context = canvas.getContext("2d")!;
+  const gradient = context.createRadialGradient(128, 128, 20, 128, 128, 126);
+  gradient.addColorStop(0, "#fff");
+  gradient.addColorStop(0.45, "#777");
+  gradient.addColorStop(1, "#000");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 256, 256);
+  return new CanvasTexture(canvas);
+}
+
+function makeShadow() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext("2d")!;
+  const image = context.createImageData(128, 128);
+  for (let y = 0; y < 128; y += 1) {
+    for (let x = 0; x < 128; x += 1) {
+      const u = Math.abs(x - 63.5) / 63.5;
+      const v = Math.abs(y - 63.5) / 63.5;
+      const edge = 1 - Math.min((u ** 4 + v ** 4) ** 0.25, 1);
+      const amount = Math.min(edge / 0.45, 1);
+      image.data[(y * 128 + x) * 4 + 3] = 255 * amount * amount * (3 - 2 * amount);
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return new CanvasTexture(canvas);
+}
+
+/** 헤드램프가 바닥을 비추는 빛 */
+function HeadBeam({ rig, position }: { rig: CarRig; position: Vector3 }) {
+  const light = useRef<SpotLight>(null);
+  const [target] = useState(() => new Object3D());
+
+  useFrame(() => {
+    if (light.current) light.current.intensity = rig.lampLevel * rig.ground * BEAM_INTENSITY;
+  });
+
+  return (
+    <>
+      <primitive object={target} position={[position.x * 1.6, -0.5, position.z + 3]} />
       <spotLight
-        ref={ref}
-        position={[x, 0.62, 2.55]}
+        ref={light}
+        position={[position.x, position.y, position.z + 0.12]}
         target={target}
-        angle={0.6}
+        angle={0.9}
         penumbra={1}
         distance={12}
         intensity={0}
       />
     </>
   );
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 useGLTF.preload(MODEL_URL, false);

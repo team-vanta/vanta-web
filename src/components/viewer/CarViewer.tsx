@@ -1,77 +1,80 @@
 "use client";
 
-import { Suspense, useRef } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useProgress } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { IS_SAMPLE_MODEL } from "@/lib/model";
+import type { CarRig } from "@/lib/carRig";
 import { useViewerStore } from "@/store/useViewerStore";
+import { AssemblyCaption, StageList } from "./AssemblyCaption";
 import { CarStage } from "./CarStage";
-import { OrbitRig } from "./OrbitRig";
+import { ControlPanel } from "./ControlPanel";
+import { PartsPanel } from "./PartsPanel";
+import { assemblyLength, useAssemblyScroll } from "./useAssemblyScroll";
 import { ViewerErrorBoundary } from "./ViewerErrorBoundary";
 
 export default function CarViewer() {
-  const container = useRef<HTMLDivElement>(null);
-
   return (
     <ViewerErrorBoundary fallback={<Unavailable />}>
-      <div
-        ref={container}
-        role="application"
-        aria-label="3D 차량. 드래그하거나 좌우 화살표 키로 돌릴 수 있습니다."
-        tabIndex={0}
-        className="absolute inset-0 cursor-grab outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-accent active:cursor-grabbing"
-      >
-        <Canvas frameloop="demand" dpr={[1, 2]}>
-          <color attach="background" args={["#0a0a0c"]} />
-          <OrbitRig keyTarget={container} />
-          <Suspense fallback={null}>
-            <CarStage />
-          </Suspense>
-        </Canvas>
-      </div>
-      <Status />
+      <Experience />
     </ViewerErrorBoundary>
   );
 }
 
-function Status() {
+function Experience() {
+  const track = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const [rig, setRig] = useState<CarRig | null>(null);
   const phase = useViewerStore((state) => state.phase);
-  const replayOpening = useViewerStore((state) => state.replayOpening);
-  const progress = useProgress((state) => state.progress);
+  const goTo = useAssemblyScroll(rig, track);
 
-  if (phase === "loading") {
-    return (
-      <p role="status" className="absolute inset-x-0 bottom-10 text-center text-sm text-muted">
-        차량을 불러오는 중 {Math.round(progress)}%
-      </p>
-    );
-  }
+  const ready = phase === "ready";
+  const height = rig ? assemblyLength(rig.stages.length) * 110 + 100 : 100;
 
   return (
-    <div
-      data-phase={phase}
-      className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6 transition-opacity duration-700 sm:p-10 ${
-        phase === "ready" ? "opacity-100" : "opacity-0"
-      }`}
-    >
-      <p className="text-sm leading-relaxed text-foreground/80">
-        드래그해서 돌려 보세요
-        {IS_SAMPLE_MODEL && (
+    <div ref={track} style={{ height: `${height}svh` }}>
+      <div data-phase={phase} className="sticky top-0 h-svh overflow-hidden">
+        <div
+          ref={container}
+          role="application"
+          aria-label="3D 차량. 조립이 끝나면 드래그하거나 좌우 화살표 키로 돌릴 수 있습니다."
+          tabIndex={0}
+          className={`absolute inset-0 touch-pan-y select-none outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-accent ${
+            ready ? "cursor-grab active:cursor-grabbing" : ""
+          }`}
+        >
+          <Canvas frameloop="demand" dpr={[1, 2]} style={{ touchAction: "pan-y" }}>
+            <color attach="background" args={["#0a0a0c"]} />
+            <Suspense fallback={null}>
+              <CarStage container={container} onReady={setRig} />
+            </Suspense>
+          </Canvas>
+        </div>
+
+        {rig ? (
           <>
-            <br />
-            기능 확인용 임시 모델입니다
+            <AssemblyCaption stages={rig.stages} onSkip={() => goTo(rig.stages.length + 1)} />
+            <StageList stages={rig.stages} onSelect={goTo} />
+            {ready && (
+              <>
+                <PartsPanel />
+                <ControlPanel onRestart={() => goTo(0)} />
+              </>
+            )}
           </>
+        ) : (
+          <Loading />
         )}
-      </p>
-      <button
-        type="button"
-        disabled={phase !== "ready"}
-        onClick={replayOpening}
-        className="pointer-events-auto min-h-11 shrink-0 rounded-full border border-foreground/30 px-5 text-sm transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        점등 다시 보기
-      </button>
+      </div>
     </div>
+  );
+}
+
+function Loading() {
+  const progress = useProgress((state) => state.progress);
+  return (
+    <p role="status" className="absolute inset-x-0 bottom-10 text-center text-sm text-muted">
+      차량을 불러오는 중 {Math.round(progress)}%
+    </p>
   );
 }
 
