@@ -20,9 +20,9 @@ const STUDIO = 1.25;
 
 /** 단계마다 카메라가 도착하는 자리. angle은 정면 0도, 왼쪽 옆 90도 */
 const SHOTS: Record<StageId, { angle: number; tilt: number; distance: number; height: number }> = {
-  frame: { angle: 52, tilt: 66, distance: 1.45, height: 0.95 },
-  interior: { angle: 74, tilt: 70, distance: 1.4, height: 1 },
-  body: { angle: 54, tilt: 77, distance: 1.25, height: 0.8 },
+  frame: { angle: 52, tilt: 66, distance: 1.7, height: 0.95 },
+  interior: { angle: 74, tilt: 70, distance: 1.65, height: 1 },
+  body: { angle: 54, tilt: 77, distance: 1.45, height: 0.8 },
   wheels: { angle: 80, tilt: 83, distance: 1.25, height: 0.6 },
   lamps: { angle: 32, tilt: 84, distance: 1, height: 0.55 },
 };

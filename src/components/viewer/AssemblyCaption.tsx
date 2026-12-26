@@ -1,7 +1,7 @@
 "use client";
 
 import type { CarRig } from "@/lib/carRig";
-import { IS_SAMPLE_MODEL } from "@/lib/model";
+import { MODEL_NOTE } from "@/lib/model";
 import { useViewerStore } from "@/store/useViewerStore";
 
 type Stages = CarRig["stages"];
@@ -28,9 +28,7 @@ export function AssemblyCaption({ stages, onSkip }: { stages: Stages; onSkip: ()
             완성된 차 바로 보기
           </button>
         </div>
-        {IS_SAMPLE_MODEL && (
-          <p className="mt-2 text-xs text-muted">기능 확인용 임시 모델이며 VANTA 디자인이 아닙니다</p>
-        )}
+        {MODEL_NOTE && <p className="mt-2 text-xs text-muted">{MODEL_NOTE}</p>}
       </Caption>
       {stages.map((item, index) => (
         <Caption key={item.id} shown={stage === index + 1 && !ready}>

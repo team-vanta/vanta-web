@@ -87,29 +87,39 @@ test("외장, 램프, 실내를 바꾸면 차에 나타난다", async ({ page })
   await openGroup(page, "외장");
   await expectCarToChange(page, () => page.getByRole("radio", { name: "화이트" }).click());
   await expectCarToChange(page, () => page.getByLabel("유리 투명도").fill("100"));
-  await expectCarToChange(page, () => page.getByRole("button", { name: "앞 왼쪽" }).click());
   await openGroup(page, "램프");
   await expectCarToChange(page, () => page.getByRole("switch", { name: "헤드램프" }).click());
   await openGroup(page, "실내");
   await expectCarToChange(page, () => page.getByRole("switch", { name: "실내 보이기" }).click());
 });
 
-test("바퀴, 스티어링 휠, 분해를 바꾸면 차에 나타난다", async ({ page }) => {
+test("스티어링 휠과 분해를 바꾸면 차에 나타난다", async ({ page }) => {
   await openFinishedCar(page);
   await openGroup(page, "바퀴");
-  await expectCarToChange(page, () => page.getByRole("radio", { name: "3번" }).click());
   await expectCarToChange(page, () => page.getByLabel("스티어링 휠").fill("90"));
-  await expectCarToChange(page, () => page.getByRole("switch", { name: "바퀴 굴리기" }).click());
-  await page.getByRole("switch", { name: "바퀴 굴리기" }).click();
   await openGroup(page, "분해");
   await expectCarToChange(page, () => page.getByLabel("부품 펼치기").fill("100"));
   await expectCarToChange(page, () => page.getByRole("button", { name: "되돌리기" }).click());
 });
 
+test("바퀴를 굴리면 차에 나타난다", async ({ page }) => {
+  await openFinishedCar(page);
+  await openGroup(page, "바퀴");
+  await expectCarToChange(page, () => page.getByRole("switch", { name: "바퀴 굴리기" }).click());
+});
+
+test("도어와 휠을 바꾸면 차에 나타난다", async ({ page }) => {
+  await openFinishedCar(page);
+  await openGroup(page, "외장");
+  await expectCarToChange(page, () => page.getByRole("button", { name: "앞 왼쪽" }).click());
+  await openGroup(page, "바퀴");
+  await expectCarToChange(page, () => page.getByRole("radio", { name: "2번" }).click());
+});
+
 test("부품 보기에서 부품을 하나씩 고를 수 있다", async ({ page }) => {
   await openFinishedCar(page);
   await page.getByRole("button", { name: "부품 보기" }).click();
-  await expect(page.getByRole("heading", { name: "부품 14가지" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "부품 17가지" })).toBeVisible();
   await expectCarToChange(page, () =>
     page.getByRole("button", { name: "배터리", exact: true }).click(),
   );
