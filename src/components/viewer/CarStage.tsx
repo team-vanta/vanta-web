@@ -16,6 +16,7 @@ import {
 } from "three";
 import { type CarRig, getCarRig } from "@/lib/carRig";
 import { MODEL_URL, findMissingParts } from "@/lib/model";
+import { prefersReducedMotion } from "@/lib/motion";
 import { useViewerStore } from "@/store/useViewerStore";
 import { CameraRig } from "./CameraRig";
 
@@ -230,10 +231,6 @@ function HeadBeam({ rig, position }: { rig: CarRig; position: Vector3 }) {
       />
     </>
   );
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 useGLTF.preload(MODEL_URL, false);

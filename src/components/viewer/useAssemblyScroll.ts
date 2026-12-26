@@ -6,6 +6,7 @@ import { invalidate } from "@react-three/fiber";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { CarRig } from "@/lib/carRig";
+import { prefersReducedMotion } from "@/lib/motion";
 import type { StageId } from "@/lib/parts";
 import { useViewerStore } from "@/store/useViewerStore";
 
@@ -39,7 +40,7 @@ export function useAssemblyScroll(rig: CarRig | null, track: React.RefObject<HTM
       if (!rig) return;
       const { setPhase, setStage } = useViewerStore.getState();
       const { stages, scroll } = rig;
-      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const calm = prefersReducedMotion();
 
       const timeline = gsap.timeline({ defaults: { ease: "none" }, onUpdate: sync });
       function sync() {
@@ -99,7 +100,7 @@ export function useAssemblyScroll(rig: CarRig | null, track: React.RefObject<HTM
     const total = assemblyLength(rig.stages.length);
     const time = stage === 0 ? 0 : Math.min(HOLD.start + stage - 0.1, total);
     const top = current.start + ((current.end - current.start) * time) / total;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = prefersReducedMotion();
     window.scrollTo({ top: Math.ceil(top), behavior: calm ? "auto" : "smooth" });
   };
 }

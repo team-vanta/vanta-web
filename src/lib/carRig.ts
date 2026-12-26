@@ -294,12 +294,15 @@ export class CarRig {
     return undefined;
   }
 
-  /** 한 프레임만큼 움직입니다. 아직 움직이는 중이면 true를 돌려줍니다. */
-  update(delta: number, state: ViewerState): boolean {
+  /**
+   * 한 프레임만큼 움직입니다. 아직 움직이는 중이면 true를 돌려줍니다.
+   * calm이면 중간 움직임 없이 바로 도착합니다.
+   */
+  update(delta: number, state: ViewerState, calm = false): boolean {
     const moving = { value: false };
     const damp = (from: number, to: number, speed: number) => {
       const next = MathUtils.damp(from, to, speed, delta);
-      if (Math.abs(next - to) < 1e-3) return to;
+      if (calm || Math.abs(next - to) < 1e-3) return to;
       moving.value = true;
       return next;
     };

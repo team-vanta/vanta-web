@@ -5,6 +5,7 @@ import { PerspectiveCamera } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Fog, MathUtils, Raycaster, Vector2, Vector3 } from "three";
 import type { CarRig } from "@/lib/carRig";
+import { prefersReducedMotion } from "@/lib/motion";
 import { useViewerStore } from "@/store/useViewerStore";
 import { hotspots } from "./hotspots";
 
@@ -111,20 +112,22 @@ export function CameraRig({ rig, container }: Props) {
 
   useFrame(({ camera, scene, size, invalidate }, rawDelta) => {
     // 요청할 때만 그리므로 쉬었다가 그리는 첫 프레임의 시간은 길 수 있습니다.
-    const delta = Math.min(rawDelta, 1 / 20);
+    // 너무 짧게 자르면 느린 기기에서 움직임이 늘어지므로 0.1초까지는 그대로 씁니다.
+    const delta = Math.min(rawDelta, 0.1);
+    const calm = prefersReducedMotion();
     const state = useViewerStore.getState();
     const ready = state.phase === "ready";
     const inspecting = ready && state.mode === "parts";
     const wide = size.width >= WIDE;
 
-    let moving = rig.update(delta, state);
+    let moving = rig.update(delta, state, calm);
 
     const offset = drag.current;
     if (!ready) {
       // 다시 스크롤을 올리면 가까운 쪽으로 돌아 정해진 각도로 갑니다.
       offset.angle = MathUtils.euclideanModulo(offset.angle + 180, 360) - 180;
-      offset.angle = MathUtils.damp(offset.angle, 0, 6, delta);
-      offset.tilt = MathUtils.damp(offset.tilt, 0, 6, delta);
+      offset.angle = calm ? 0 : MathUtils.damp(offset.angle, 0, 6, delta);
+      offset.tilt = calm ? 0 : MathUtils.damp(offset.tilt, 0, 6, delta);
       if (Math.abs(offset.angle) + Math.abs(offset.tilt) > 0.05) moving = true;
     }
 
@@ -156,7 +159,7 @@ export function CameraRig({ rig, container }: Props) {
 
     const current = view.current;
     for (const key of Object.keys(goal) as (keyof typeof goal)[]) {
-      const next = current.started
+      const next = current.started && !calm
         ? MathUtils.damp(current[key], goal[key], ready ? 7 : 12, delta)
         : goal[key];
       const settled = Math.abs(next - goal[key]) < (key === "angle" || key === "tilt" ? 0.02 : 5e-4);
