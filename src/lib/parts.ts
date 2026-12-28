@@ -10,10 +10,12 @@ export type Vec3 = readonly [x: number, y: number, z: number];
 export type StageId = "frame" | "interior" | "body" | "wheels" | "lamps";
 
 export type PartId =
+  | "underbody"
   | "chassis"
   | "battery"
   | "motor"
   | "suspension"
+  | "cabin"
   | "dashboard"
   | "seats"
   | "steering"
@@ -22,6 +24,7 @@ export type PartId =
   | "mirrors"
   | "glass"
   | "wheels"
+  | "brakes"
   | "headLamps"
   | "tailLamp";
 
@@ -36,8 +39,6 @@ export type Part = {
   role: string;
   /** GLB의 오브젝트 이름과, 펼쳤을 때 제자리에서 떨어지는 거리(m). 앞 +Z, 위 +Y, 왼쪽 +X */
   nodes: Readonly<Record<string, Vec3>>;
-  /** 있으면 조립되고 없어도 경고하지 않는 오브젝트. 임시 차량의 안쪽 면 등 */
-  extras?: Readonly<Record<string, Vec3>>;
   /** 부품 보기에 나오는 값. 팀이 정한 값만 적습니다. 없으면 "정하기 전"으로 보입니다. */
   specs?: Partial<Record<SpecKey, string>>;
 };
@@ -45,10 +46,15 @@ export type Part = {
 export const SPEC_KEYS = ["크기", "재질", "만든 방법"] as const;
 export type SpecKey = (typeof SPEC_KEYS)[number];
 
-const BODY: Vec3 = [0, 1.35, 0];
-const ROOF: Vec3 = [0, 2.25, 0];
-
 export const PARTS: readonly Part[] = [
+  {
+    id: "underbody",
+    label: "하부",
+    tier: "선택",
+    stage: "frame",
+    role: "펼쳐서 보기",
+    nodes: { Underbody: [0, -1.0, 0] },
+  },
   {
     id: "chassis",
     label: "섀시",
@@ -63,7 +69,7 @@ export const PARTS: readonly Part[] = [
     tier: "선택",
     stage: "frame",
     role: "펼쳐서 보기",
-    nodes: { Battery: [0, -0.7, 0] },
+    nodes: { Battery: [0, -0.55, 0] },
   },
   {
     id: "motor",
@@ -71,7 +77,7 @@ export const PARTS: readonly Part[] = [
     tier: "선택",
     stage: "frame",
     role: "펼쳐서 보기",
-    nodes: { Motor: [0, -0.35, -1.0] },
+    nodes: { Motor: [0, -0.7, -1.2] },
   },
   {
     id: "suspension",
@@ -85,6 +91,14 @@ export const PARTS: readonly Part[] = [
       Suspension_RL: [0.45, -0.1, -0.35],
       Suspension_RR: [-0.45, -0.1, -0.35],
     },
+  },
+  {
+    id: "cabin",
+    label: "실내 바닥, 콘솔",
+    tier: "권장",
+    stage: "interior",
+    role: "실내와 함께 숨기기",
+    nodes: { Cabin: [0, 0.22, 0] },
   },
   {
     id: "dashboard",
@@ -103,7 +117,8 @@ export const PARTS: readonly Part[] = [
     nodes: {
       Seat_FL: [0.12, 0.4, 0],
       Seat_FR: [-0.12, 0.4, 0],
-      Seat_Rear: [0, 0.4, -0.35],
+      Seat_RL: [0.12, 0.4, -0.35],
+      Seat_RR: [-0.12, 0.4, -0.35],
     },
   },
   {
@@ -120,12 +135,13 @@ export const PARTS: readonly Part[] = [
     tier: "필수",
     stage: "body",
     role: "색상 변경",
-    nodes: { Body_Paint: BODY },
-    extras: {
-      Body_Inner: BODY,
-      Underbody: BODY,
-      Body_Roof: ROOF,
-      Body_Roof_Inner: ROOF,
+    nodes: {
+      Body_Side_L: [0.9, 0.55, 0],
+      Body_Side_R: [-0.9, 0.55, 0],
+      Body_Hood: [0, 1.15, 0.55],
+      Body_Deck: [0, 1.15, -0.55],
+      Bumper_F: [0, 0.3, 0.8],
+      Bumper_R: [0, 0.3, -0.8],
     },
   },
   {
@@ -171,6 +187,19 @@ export const PARTS: readonly Part[] = [
     },
   },
   {
+    id: "brakes",
+    label: "브레이크 캘리퍼",
+    tier: "선택",
+    stage: "wheels",
+    role: "바퀴가 굴러도 제자리에 있음",
+    nodes: {
+      Brake_FL: [0.55, -0.1, 0.55],
+      Brake_FR: [-0.55, -0.1, 0.55],
+      Brake_RL: [0.55, -0.1, -0.55],
+      Brake_RR: [-0.55, -0.1, -0.55],
+    },
+  },
+  {
     id: "headLamps",
     label: "헤드램프",
     tier: "필수",
@@ -198,22 +227,22 @@ export const STAGES: readonly { id: StageId; title: string; text: string }[] = [
   {
     id: "frame",
     title: "뼈대와 구동계",
-    text: "섀시를 중심으로 배터리와 모터, 서스펜션이 먼저 자리를 잡습니다.",
+    text: "바닥과 섀시 사이에 배터리가 놓이고 모터와 서스펜션이 자리를 잡습니다.",
   },
   {
     id: "interior",
     title: "실내",
-    text: "시트와 대시보드, 스티어링 휠이 뼈대 위에 놓입니다.",
+    text: "시트와 대시보드, 스티어링 휠이 배터리 위에 놓입니다.",
   },
   {
     id: "body",
     title: "차체와 유리",
-    text: "차체가 내려앉고 도어와 유리가 닫히면 옆모습이 드러납니다.",
+    text: "옆면과 보닛, 범퍼가 모이고 도어와 유리가 닫히면 옆모습이 드러납니다.",
   },
   {
     id: "wheels",
     title: "휠과 타이어",
-    text: "네 바퀴가 각자의 회전축에 맞춰 끼워집니다.",
+    text: "캘리퍼와 네 바퀴가 각자의 회전축에 맞춰 끼워집니다.",
   },
   {
     id: "lamps",

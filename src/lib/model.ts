@@ -2,9 +2,10 @@ import type { Material, Object3D } from "three";
 import { Mesh } from "three";
 import { PARTS } from "./parts";
 
-/** 실제 차량 GLB가 오면 이 경로와 IS_SAMPLE_MODEL만 바꿉니다. */
-export const MODEL_URL = "/models/sample-car.glb";
-export const IS_SAMPLE_MODEL = true;
+/** 원본에서 scripts/prepare-gt.mjs로 만듭니다. */
+export const MODEL_URL = "/models/vanta-gt.glb";
+/** 화면에 적는 모델 상태. 팀이 확정하면 빈 문자열로 둡니다. */
+export const MODEL_NOTE = "VANTA GT 설계안이며 세부는 바뀔 수 있습니다";
 
 /**
  * 웹이 이름으로 찾는 재질입니다. 부품 이름은 parts.ts에 있습니다.
@@ -17,10 +18,8 @@ export const MATERIAL = {
   tailLamp: "Lamp_Tail",
 } as const;
 
-/** 교체할 휠을 담은 묶음. 안에 든 휠은 바퀴와 중심, 크기, 방향이 같아야 합니다. */
-export const RIM_OPTIONS = "Rim_Options";
-/** 바퀴 안에서 바뀌는 휠의 이름. 예: Wheel_FL_Rim */
-export const RIM_SUFFIX = "_Rim";
+/** 바퀴 아래에서 하나씩만 보이는 휠의 이름. 예: Wheel_FL_Rim_1 */
+export const RIM_NAME = /_Rim_(\d+)$/;
 /** 한 번에 숨길 수 있어야 하는 실내 묶음 */
 export const INTERIOR = "Interior";
 

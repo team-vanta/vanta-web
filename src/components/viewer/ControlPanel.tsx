@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { IS_SAMPLE_MODEL } from "@/lib/model";
+import { MODEL_NOTE } from "@/lib/model";
 import type { PartId } from "@/lib/parts";
 import { PAINTS, STEERING_LIMIT, useViewerStore } from "@/store/useViewerStore";
 
@@ -176,9 +176,7 @@ export function ControlPanel({ onRestart }: { onRestart: () => void }) {
           </Row>
         </Group>
       </div>
-      {IS_SAMPLE_MODEL && (
-        <p className="pt-3 text-xs text-muted">기능 확인용 임시 모델입니다</p>
-      )}
+      {MODEL_NOTE && <p className="pt-3 text-xs text-muted">{MODEL_NOTE}</p>}
     </section>
   );
 }

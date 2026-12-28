@@ -15,7 +15,7 @@ import {
 } from "three";
 import { STEERING_LIMIT, type ModelSummary, type useViewerStore } from "@/store/useViewerStore";
 import { addSectionLines, type LineUniforms } from "./lineMaterial";
-import { INTERIOR, MATERIAL, RIM_OPTIONS, RIM_SUFFIX, findMaterials } from "./model";
+import { INTERIOR, MATERIAL, RIM_NAME, findMaterials } from "./model";
 import { PARTS, STAGES, type Part, type PartId } from "./parts";
 
 type ViewerState = ReturnType<typeof useViewerStore.getState>;
@@ -104,11 +104,11 @@ export class CarRig {
   private readonly glass: Material[];
   private readonly headLamps: MeshStandardMaterial[];
   private readonly tailLamps: MeshStandardMaterial[];
-  private readonly rims: { mesh: Mesh; original: Mesh["geometry"] }[] = [];
-  private readonly rimOptions: Mesh["geometry"][] = [];
+  /** 바퀴마다 겹쳐 있는 휠. number는 1부터입니다. */
+  private readonly rims: { node: Object3D; number: number }[] = [];
   private readonly interior: Object3D | undefined;
   private readonly doors = new Map<string, { bound: BoundNode; side: number; angle: number }>();
-  private readonly wheels: { bound: BoundNode; steers: boolean }[] = [];
+  private readonly wheels: { bound: BoundNode; steers: boolean; rolls: boolean }[] = [];
   private readonly steeringWheel: BoundNode | undefined;
   private spin = 0;
   private speed = 0;
@@ -126,11 +126,11 @@ export class CarRig {
     const owner = new Map<Object3D, { part: BoundPart; offset: Vector3 }>();
     for (const spec of PARTS) {
       const part = new BoundPart(spec);
-      for (const [name, offset] of Object.entries({ ...spec.nodes, ...spec.extras })) {
+      for (const [name, offset] of Object.entries(spec.nodes)) {
         const node = car.getObjectByName(name);
         if (!node) continue;
         owner.set(node, { part, offset: new Vector3(...offset) });
-        if (name in spec.nodes) this.parts.set(spec.id, part);
+        this.parts.set(spec.id, part);
       }
     }
 
@@ -160,15 +160,10 @@ export class CarRig {
     const boxes = new Map<BoundPart, Box3>();
     const unknown = new Set<string>();
     const body = this.parts.get("body");
-    const options = car.getObjectByName(RIM_OPTIONS);
-    if (options) {
-      options.visible = false;
-      options.traverse((object) => {
-        if (object instanceof Mesh) this.rimOptions.push(object.geometry);
-      });
-    }
     car.traverse((object) => {
-      if (!(object instanceof Mesh) || (options && isInside(object, options))) return;
+      const rim = object.name.match(RIM_NAME);
+      if (rim) this.rims.push({ node: object, number: Number(rim[1]) });
+      if (!(object instanceof Mesh)) return;
       const found = ownerOf(object)?.part;
       if (!found) unknown.add(object.name);
       const part = found ?? body;
@@ -190,9 +185,6 @@ export class CarRig {
       object.material = Array.isArray(object.material)
         ? object.material.map(prepare)
         : prepare(object.material);
-      if (object.name.endsWith(RIM_SUFFIX)) {
-        this.rims.push({ mesh: object, original: object.geometry });
-      }
     });
     if (unknown.size > 0) {
       console.warn(`[모델링 규칙] parts.ts에 없는 오브젝트: ${[...unknown].join(", ")}`);
@@ -209,6 +201,11 @@ export class CarRig {
       one.getCenter(part.center);
       part.size = Math.max(size.x, size.y, size.z);
       part.offset.set(...offset);
+      // 차체처럼 차 길이만 한 부품은 한쪽 면이 아니라 전체의 가운데를 가리킵니다.
+      if (part.size > 2) {
+        box.getCenter(part.center);
+        part.offset.setX(0);
+      }
     }
 
     // 4. 조작할 대상을 모읍니다.
@@ -231,7 +228,14 @@ export class CarRig {
     const wheels = this.parts.get("wheels")?.nodes ?? [];
     const wheelZ = wheels.map(({ node }) => carMatrix(node).elements[14]);
     const middle = (Math.min(...wheelZ) + Math.max(...wheelZ)) / 2;
-    wheels.forEach((bound, i) => this.wheels.push({ bound, steers: wheelZ[i] > middle }));
+    wheels.forEach((bound, i) =>
+      this.wheels.push({ bound, steers: wheelZ[i] > middle, rolls: true }),
+    );
+    // 캘리퍼는 앞바퀴와 함께 방향만 바꾸고 굴러가지는 않습니다.
+    for (const bound of this.parts.get("brakes")?.nodes ?? []) {
+      const steers = carMatrix(bound.node).elements[14] > middle;
+      this.wheels.push({ bound, steers, rolls: false });
+    }
     this.steeringWheel = this.parts.get("steering")?.nodes[0];
 
     for (const { node } of this.parts.get("headLamps")?.nodes ?? []) {
@@ -246,12 +250,12 @@ export class CarRig {
       active: zero(),
       lamps: 0,
       studio: 1.25,
-      camera: { angle: 38, tilt: 74, distance: 1.55, height: 1.15 },
+      camera: { angle: 38, tilt: 74, distance: 1.8, height: 1.15 },
     };
     this.model = {
       parts: [...this.parts.keys()],
       doors: [...this.doors.keys()],
-      rims: this.rims.length > 0 ? 1 + this.rimOptions.length : 1,
+      rims: Math.max(1, ...this.rims.map((rim) => rim.number)),
       hasInterior: Boolean(this.interior),
     };
   }
@@ -379,13 +383,11 @@ export class CarRig {
     }
     this.speed = damp(this.speed, ready && state.driving && !inspecting ? 1 : 0, 2.5);
     this.spin = (this.spin + this.speed * DRIVE_SPEED * delta) % (Math.PI * 2);
-    for (const { bound, steers } of this.wheels) {
+    for (const { bound, steers, rolls } of this.wheels) {
       turn(bound, Y, steers ? -this.steering * WHEEL_TURN : 0);
-      bound.node.rotateOnAxis(X, this.spin);
+      if (rolls) bound.node.rotateOnAxis(X, this.spin);
     }
-    for (const { mesh, original } of this.rims) {
-      mesh.geometry = state.rim === 0 ? original : (this.rimOptions[state.rim - 1] ?? original);
-    }
+    for (const { node, number } of this.rims) node.visible = number === state.rim + 1;
 
     if (this.interior) this.interior.visible = !ready || inspecting || state.interior;
 
@@ -399,13 +401,6 @@ const rotation = new Quaternion();
 /** GLB에 저장된 자세를 기준으로 축을 따라 돌립니다. */
 function turn({ node, quaternion }: BoundNode, axis: Vector3, angle: number) {
   node.quaternion.copy(quaternion).multiply(rotation.setFromAxisAngle(axis, angle));
-}
-
-function isInside(object: Object3D, ancestor: Object3D) {
-  for (let node: Object3D | null = object; node; node = node.parent) {
-    if (node === ancestor) return true;
-  }
-  return false;
 }
 
 const rigs = new WeakMap<Object3D, CarRig>();

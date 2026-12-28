@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "model:sample": "node scripts/make-sample-car.mjs",
+    "model:gt": "node scripts/prepare-gt.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test"
   },

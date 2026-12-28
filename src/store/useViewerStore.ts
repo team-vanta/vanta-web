@@ -7,13 +7,11 @@ export type ViewerPhase = "loading" | "assembling" | "ready";
 /** control: 완성된 차를 조작, parts: 펼친 부품을 하나씩 보기 */
 export type ViewerMode = "control" | "parts";
 
-/** 도장 색상 후보. 시안이며 확정이 아닙니다. */
+/** 도장 색상 후보. VANTA GT 설계안의 세 가지이며 확정이 아닙니다. */
 export const PAINTS = [
-  { name: "그래파이트", color: "#2b3036" },
-  { name: "블랙", color: "#08090a" },
-  { name: "화이트", color: "#d9dcde" },
-  { name: "실버", color: "#868d93" },
-  { name: "스틸 블루", color: "#6da2ba" },
+  { name: "VANTA Black", color: "#08090b" },
+  { name: "화이트", color: "#e7e9e6" },
+  { name: "그래파이트", color: "#323945" },
 ] as const;
 
 /** 스티어링 휠을 한쪽으로 끝까지 돌린 각도 */
